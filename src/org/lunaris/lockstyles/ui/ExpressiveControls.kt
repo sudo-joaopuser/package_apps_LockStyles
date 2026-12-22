@@ -261,7 +261,7 @@ internal fun ExpressiveChoices(
                     },
                 shapes =
                     when {
-                        labels.size == 1 -> ToggleButtonDefaults.shapes()
+                        labels.size == 1 -> ToggleButtonDefaults.shapesFor(ButtonDefaults.MinHeight)
                         index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                         index == labels.lastIndex ->
                             ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -320,7 +320,7 @@ internal fun ExpressiveConnectedRow(
                     },
                 shapes =
                     when {
-                        labels.size == 1 -> ToggleButtonDefaults.shapes()
+                        labels.size == 1 -> ToggleButtonDefaults.shapesFor(ButtonDefaults.MinHeight)
                         index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                         index == labels.lastIndex ->
                             ButtonGroupDefaults.connectedTrailingButtonShapes()
