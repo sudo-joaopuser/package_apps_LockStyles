@@ -56,7 +56,7 @@ internal class AppWidgetState(private val context: Context) {
         }, onViews = { id, views ->
             remoteViews[id] = views
             hosts[id]?.forEach { it.updateAppWidget(views) }
-        }, onDataChanged = { id, viewId -> hosts[id]?.forEach { it.onViewDataChanged(viewId) } },
+        }, onDataChanged = { _, _ -> },
             onError = {
                 error = it
                 if (it == WidgetClient.Error.HOST_UNAVAILABLE) connected = false
