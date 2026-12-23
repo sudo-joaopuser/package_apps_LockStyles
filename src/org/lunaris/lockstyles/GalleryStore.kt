@@ -1,5 +1,6 @@
 package org.lunaris.lockstyles
 
+import android.app.WallpaperManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
@@ -111,13 +112,6 @@ class GalleryStore private constructor(private val context: Context) {
     }
 
     @Synchronized
-    fun saveInitial(lockScreen: LockScreen): Boolean {
-        if (lockScreens.isNotEmpty()) return false
-        save(lockScreen, makeCurrent = true)
-        return true
-    }
-
-    @Synchronized
     fun delete(id: String) {
         val remaining = lockScreens.filter { it.id != id }
         val current = currentId?.takeUnless { it == id }
@@ -152,6 +146,22 @@ class GalleryStore private constructor(private val context: Context) {
     }
 
     fun newId(): String = UUID.randomUUID().toString()
+
+    /** Ids of the device wallpapers the current lock screen stands for; empty if never recorded. */
+    val wallpaperIds: Set<Int>
+        get() = prefs.getStringSet(KEY_WALLPAPER_IDS, emptySet())!!
+            .mapNotNullTo(mutableSetOf()) { it.toIntOrNull() }
+
+    /**
+     * Records the wallpapers on the device. Both ids are kept: after setting one wallpaper for
+     * both screens, the service drops the old lock wallpaper only once the new one is loaded.
+     */
+    fun rememberWallpaperIds(wm: WallpaperManager) {
+        val ids = listOf(WallpaperManager.FLAG_LOCK, WallpaperManager.FLAG_SYSTEM)
+            .map { wm.getWallpaperId(it) }.filter { it > 0 }
+        prefs.edit().putStringSet(KEY_WALLPAPER_IDS, ids.mapTo(mutableSetOf()) { it.toString() })
+            .apply()
+    }
 
     // Packs added with "Get".
 
@@ -270,6 +280,7 @@ class GalleryStore private constructor(private val context: Context) {
         private const val KEY_CURRENT = "current"
         private const val KEY_HIDDEN = "hidden_lock_screens"
         private const val KEY_PACKS = "packs"
+        private const val KEY_WALLPAPER_IDS = "wallpaper_ids"
         private const val KEY_LIVE_LOCK = "live_lock"
         private const val KEY_LIVE_HOME = "live_home"
         private const val KEY_SHUFFLE_INDEX = "shuffle_index"

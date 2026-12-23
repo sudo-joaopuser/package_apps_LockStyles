@@ -674,28 +674,63 @@ class LockScreenGalleryActivity : ComponentActivity() {
     }
 
     /**
-     * The first time, the wallpaper already on the lock screen becomes the first saved lock
-     * screen, so the switcher never starts empty.
+     * Keeps the switcher on the wallpaper the lock screen really shows. The first time, that
+     * wallpaper becomes the first saved lock screen, so the switcher never starts empty; when it
+     * was changed outside this app, the new one is added as the current lock screen.
      */
     private fun adoptCurrentWallpaper(store: GalleryStore) {
-        if (store.lockScreens.isNotEmpty()) return
         val wm = WallpaperManager.getInstance(this)
-        val drawable = runCatching { wm.getDrawable(WallpaperManager.FLAG_LOCK) }.getOrNull()
-            ?: runCatching { wm.builtInDrawable }.getOrNull() ?: return
+        // Without a wallpaper of its own, the lock screen shows the home screen's.
+        val which = if (wm.getWallpaperId(WallpaperManager.FLAG_LOCK) > 0) {
+            WallpaperManager.FLAG_LOCK
+        } else WallpaperManager.FLAG_SYSTEM
+        val saved = store.lockScreens
+        val known = store.wallpaperIds
+        if (saved.isNotEmpty() && wm.getWallpaperId(which) in known) return
+        val info = wm.getWallpaperInfo(which)
+        // Older versions kept no ids and could adopt the default wallpaper instead of the one in
+        // use. Correct that single lock screen, and leave larger collections alone.
+        val outdated = saved.singleOrNull()?.takeIf {
+            known.isEmpty() && it.id == store.currentId &&
+                it.wallpaper.kind == Kind.PHOTO && it.wallpaper.effect == 0
+        }
+        if (saved.isNotEmpty() && (info?.packageName == packageName ||
+                known.isEmpty() && outdated == null)) {
+            store.rememberWallpaperIds(wm)
+            return
+        }
+        val drawable = runCatching {
+            if (info != null) info.loadThumbnail(packageManager) else wm.getDrawable(which)
+        }.onFailure { Log.w("LockScreenGallery", "Could not read the current wallpaper", it) }
+            .getOrNull()
+            ?: (if (saved.isEmpty()) runCatching { wm.builtInDrawable }.getOrNull() else null)
+            ?: return
         val (w, h) = GalleryApplier.screenSize(this)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         try {
-            drawable.setBounds(0, 0, w, h)
+            // Centre crop: a home screen wallpaper can be wider than the screen.
+            val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: w
+            val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: h
+            val scale = maxOf(w / width.toFloat(), h / height.toFloat())
+            val left = ((w - width * scale) / 2f).toInt()
+            val top = ((h - height * scale) / 2f).toInt()
+            drawable.setBounds(left, top, w - left, h - top)
             drawable.draw(Canvas(bitmap))
             val path = store.importBitmap(bitmap) ?: return
             try {
-                store.saveInitial(LockScreen(store.newId(),
-                    GalleryWallpaper(Kind.PHOTO, photos = listOf(path)),
-                    clock = CustomClocks.appliedStyle(this, ClockStyle()),
-                    dynamicClock = DynamicClocks.load(this),
-                    extraInfo = ExtraInfoSettings.load(this)))
+                if (outdated != null) {
+                    store.save(outdated.copy(
+                        wallpaper = outdated.wallpaper.copy(photos = listOf(path), variant = 0)))
+                } else {
+                    store.save(LockScreen(store.newId(),
+                        GalleryWallpaper(Kind.PHOTO, photos = listOf(path)),
+                        clock = CustomClocks.appliedStyle(this, ClockStyle()),
+                        dynamicClock = DynamicClocks.load(this),
+                        extraInfo = ExtraInfoSettings.load(this)), makeCurrent = true)
+                }
+                store.rememberWallpaperIds(wm)
             } finally {
-                store.discardImportedPhotos(listOf(path))
+                store.discardImportedPhotos(outdated?.wallpaper?.photos.orEmpty() + path)
             }
         } catch (e: Exception) {
             Log.w("LockScreenGallery", "Could not import the current wallpaper", e)

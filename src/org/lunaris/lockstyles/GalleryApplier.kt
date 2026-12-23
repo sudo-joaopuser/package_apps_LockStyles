@@ -146,6 +146,7 @@ object GalleryApplier {
                 restoreKeptHome(wm, keptHomeLive)
             }
         }
+        store.rememberWallpaperIds(wm)
         Settings.System.putInt(context.contentResolver, DEPTH_ENABLED, if (depthReady) 1 else 0)
         // Effects are live wallpapers: auto-extraction could replace their still-photo mask.
         Settings.System.putInt(context.contentResolver, DEPTH_AUTO_SUBJECT,
